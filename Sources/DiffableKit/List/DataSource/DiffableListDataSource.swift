@@ -106,7 +106,7 @@ open class DiffableListDataSource: NSObject, DiffableDataSourceInterface {
                 snapshot.reconfigureItems(toReconfigure)
             }
         }
-        appleDiffableDataSource?.apply(snapshot, animatingDifferences: animated) { [weak self] in
+        apply(snapshot, animated: animated) { [weak self] in
             self?.cleanupStoresAfterApply()
             completion?()
         }
@@ -128,13 +128,27 @@ open class DiffableListDataSource: NSObject, DiffableDataSourceInterface {
             itemStore[item.id] = item
         }
         snapshot.reconfigureItems(validItems.map { $0.id })
-        appleDiffableDataSource?.apply(snapshot, animatingDifferences: animated)
+        apply(snapshot, animated: animated)
     }
 
     /* Переприменяет текущий снапшот без изменений — пересчитывает layout (размеры ячеек, отступы). */
     public func updateLayout(animated: Bool, completion: (() -> Void)? = nil) {
         guard let snapshot = appleDiffableDataSource?.snapshot() else { return }
         appleDiffableDataSource?.apply(snapshot, animatingDifferences: animated, completion: completion)
+    }
+
+    /* Обычный `apply` сразу раскладывает список. До первого показа это рано: размеры и поля экрана
+     ещё не готовы, и в RTL большой заголовок сплита на iPad оставался под боковой колонкой.
+     Ячеек на этом этапе нет, анимировать нечего, поэтому снапшот ставится перезагрузкой: раскладка
+     пройдёт вместе с экраном. Экран, который уже показывали, обновляется как обычно: перезагрузка
+     сняла бы выделение строки при возврате.
+     https://developer.apple.com/documentation/uikit/uicollectionviewdiffabledatasource/applysnapshotusingreloaddata(_:completion:) */
+    private func apply(_ snapshot: NSDiffableDataSourceSnapshot<String, String>, animated: Bool, completion: (() -> Void)? = nil) {
+        if let collectionView, collectionView.window == nil, collectionView.visibleCells.isEmpty {
+            appleDiffableDataSource?.applySnapshotUsingReloadData(snapshot, completion: completion)
+        } else {
+            appleDiffableDataSource?.apply(snapshot, animatingDifferences: animated, completion: completion)
+        }
     }
 
     // MARK: - Get
